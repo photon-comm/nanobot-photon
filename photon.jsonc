@@ -1,0 +1,72 @@
+{
+  "$schema": "https://photon.codes/schema/template/v1.json",
+  "specVersion": 1,
+  "compatibilityDate": "2026-10-13",
+
+  "name": "nanobot",
+  "version": "0.1.0",
+  "title": "nanobot",
+  "description": "nanobot, the lightweight open-source personal AI agent from HKUDS, on iMessage and SMS through Photon. Runs on Railway, no Mac needed.",
+  "icon": "./icon.svg",
+  "categories": ["assistant", "personal-agent"],
+  "author": { "name": "Photon", "url": "https://photon.codes" },
+  "license": "MIT",
+  "links": {
+    // The upstream project this template wraps.
+    "source": "https://github.com/HKUDS/nanobot",
+    "docs": "./README.md",
+  },
+
+  "channels": [
+    { "type": "imessage", "lines": ["shared", "dedicated"], "defaultLine": "shared" },
+    { "type": "sms" },
+  ],
+
+  // The Photon channel holds Photon's Socket.IO event stream open, so the
+  // service needs no public URL.
+  "delivery": { "type": "stream" },
+
+  // The names photon_channel/runtime.py reads.
+  "bindings": {
+    "PHOTON_PROJECT_ID": "photon.project.id",
+    "PHOTON_API_KEY": "photon.project.secret",
+    "PHOTON_API_URL": "photon.api.url",
+    "PHOTON_ALLOWED_USERS": "photon.owner.phones",
+  },
+
+  "vars": {
+    "OPENROUTER_API_KEY": {
+      "type": "secret",
+      "title": "OpenRouter API key",
+      "description": "Pays for the model nanobot runs on. OpenRouter bills you for what the agent uses.",
+      "link": "https://openrouter.ai/settings/keys",
+      "placeholder": "sk-or-v1-…",
+      "pattern": "^sk-or-",
+    },
+    "OPENROUTER_MODEL": {
+      "title": "Model",
+      "description": "An OpenRouter model ID that supports tool calling.",
+      "default": "anthropic/claude-sonnet-5.5",
+      "link": "https://openrouter.ai/models",
+      "advanced": true,
+    },
+    "ALLOWED_SENDERS": {
+      "title": "Allowed senders",
+      "description": "Phone numbers (E.164) or emails that may talk to the agent, comma-separated. Needed for SMS and dedicated lines, where Photon pairs no owner. Anyone else gets a pairing code.",
+      "placeholder": "+14155550123",
+      "required": false,
+    },
+  },
+
+  "hosts": {
+    "railway": {
+      "build": { "type": "dockerfile", "path": "Dockerfile" },
+      // config.json, sessions, memory, the workspace and the Photon stream cursor live here.
+      "volumes": [{ "mountPath": "/home/nanobot/.nanobot", "sizeMB": 1024 }],
+      // Two gateways on one Photon project would both answer every message.
+      "replicas": 1,
+      "restartPolicy": "on-failure",
+    },
+  },
+  "selfRun": { "guide": "./README.md#run-it-yourself", "envFile": ".env" },
+}

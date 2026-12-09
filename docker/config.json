@@ -1,0 +1,32 @@
+{
+  "agents": {
+    "defaults": {
+      "model": "${OPENROUTER_MODEL}",
+      "provider": "openrouter"
+    }
+  },
+  "providers": {
+    "openrouter": {
+      "apiKey": "${OPENROUTER_API_KEY}"
+    }
+  },
+  "gateway": {
+    "host": "127.0.0.1",
+    "port": 18790
+  },
+  "channels": {
+    "websocket": {
+      "enabled": false
+    },
+    "photon": {
+      "enabled": true
+    }
+  },
+  "tools": {
+    "restrictToWorkspace": true,
+    "webuiAllowRemotePackageInstall": false,
+    "my": {
+      "allowSet": false
+    }
+  }
+}
