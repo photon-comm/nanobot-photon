@@ -22,9 +22,8 @@ import socketio
 from photon_api import ApiError, AsyncPhoton, PhotonError, UploadFile
 from photon_api.rpc_generated import (
     DownloadAttachmentInput,
-    MarkMessageReadInput,
+    MarkSpaceReadInput,
     SendMessageInput,
-    SetSpaceTypingInput,
     UploadAttachmentInput,
 )
 from pydantic import Field
@@ -462,7 +461,7 @@ class PhotonChannel(BaseChannel):
             metadata=metadata, is_dm=is_dm,
         )
         if admitted:
-            await self._acknowledge(message_id, space_id, agent_id)
+            await self._acknowledge(message_id, space_id, agent_id, platform)
 
     async def _download(self, attachment_id: str) -> str | None:
         photon = self._client()
@@ -486,24 +485,29 @@ class PhotonChannel(BaseChannel):
         path.write_bytes(data)
         return str(path)
 
-    async def _acknowledge(self, message_id: str, space_id: str, agent_id: str) -> None:
-        """Mark the message read and show typing. Both are best effort."""
+    async def _acknowledge(self, message_id: str, space_id: str, agent_id: str, platform: str) -> None:
+        """Send a read receipt and show typing. Both are best effort."""
         photon = self._client()
         if self.config.read_receipts:
             with contextlib.suppress(PhotonError):
-                await photon.projects.mark_message_read(
-                    MarkMessageReadInput.model_validate({
-                        "path": {"id": self._project_id, "messageId": message_id},
-                        "headers": {"Idempotency-Key": f"read:{message_id}"},
-                    })
-                )
+                if platform == "imessage":
+                    # iMessage reads the whole conversation.
+                    await photon.projects.mark_space_read(
+                        MarkSpaceReadInput.model_validate({
+                            "path": {"id": self._project_id, "spaceId": space_id},
+                            "headers": {"Idempotency-Key": f"read:{message_id}"},
+                        })
+                    )
+                else:
+                    await self._send_content(
+                        space_id, agent_id, {"type": "message.read"},
+                        key=f"read:{message_id}", parent_id=message_id,
+                    )
         if self.config.typing:
             with contextlib.suppress(PhotonError):
-                await photon.projects.set_space_typing(
-                    SetSpaceTypingInput.model_validate({
-                        "path": {"id": self._project_id, "spaceId": space_id},
-                        "body": {"senderId": agent_id, "typing": True},
-                    })
+                await self._send_content(
+                    space_id, agent_id, {"type": "typing", "active": True},
+                    key=f"typing:{message_id}", parent_id=None,
                 )
 
     # ── outbound ─────────────────────────────────────────────────────────────
