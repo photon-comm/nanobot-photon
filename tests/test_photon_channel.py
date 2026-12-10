@@ -29,21 +29,26 @@ AGENT = "pho_usr_agent"
 class FakeProjects:
     def __init__(self) -> None:
         self.sent: list[dict[str, Any]] = []
-        self.read: list[str] = []
-        self.typing: list[str] = []
+        self.read: list[dict[str, Any]] = []
+        self.typing: list[dict[str, Any]] = []
         self.fail_with: Exception | None = None
 
     async def send_message(self, input: Any) -> None:
         if self.fail_with:
             raise self.fail_with
         dumped = input.model_dump(mode="json", by_alias=True, exclude_unset=True)
-        self.sent.append(dumped)
+        content_type = dumped["body"]["content"]["type"]
+        if content_type == "message.read":
+            self.read.append(dumped)
+        elif content_type == "typing":
+            self.typing.append(dumped)
+        else:
+            self.sent.append(dumped)
 
-    async def mark_message_read(self, input: Any) -> None:
-        self.read.append(input.path.message_id)
-
-    async def set_space_typing(self, input: Any) -> None:
-        self.typing.append(input.path.space_id)
+    async def mark_space_read(self, input: Any) -> None:
+        if self.fail_with:
+            raise self.fail_with
+        self.read.append(input.model_dump(mode="json", by_alias=True, exclude_unset=True))
 
 
 class FakePhoton:
@@ -64,22 +69,32 @@ def make_channel(**config: Any) -> tuple[PhotonChannel, MessageBus, FakePhoton]:
     return channel, bus, fake
 
 
-def received(text: str, *, sender: str = OWNER, kind: str = "human", message_id: str = "pho_msg_1") -> dict[str, Any]:
+def received(
+    text: str, *, sender: str = OWNER, kind: str = "human", message_id: str = "pho_msg_1",
+    platform: str = "imessage",
+) -> dict[str, Any]:
     return {
         "id": "evt_1",
         "type": "message.received",
         "data": {
             "object": {
                 "id": message_id,
-                "platform": "imessage",
+                "platform": platform,
                 "status": "received",
                 "content": {"type": "text", "format": "plain", "text": text},
                 "space": {"id": "pho_spc_1", "kind": "direct", "participantIds": [AGENT, "pho_usr_peer"]},
-                "sentBy": {"id": "pho_usr_peer", "kind": kind, "handle": sender, "platform": "imessage"},
-                "receivedBy": {"id": AGENT, "kind": "agent", "handle": "+15550000000", "platform": "imessage"},
+                "sentBy": {"id": "pho_usr_peer", "kind": kind, "handle": sender, "platform": platform},
+                "receivedBy": {"id": AGENT, "kind": "agent", "handle": "+15550000000", "platform": platform},
             }
         },
     }
+
+
+TYPING = {
+    "path": {"id": "pho_prj_test"},
+    "headers": {"Idempotency-Key": "typing:pho_msg_1"},
+    "body": {"spaceId": "pho_spc_1", "senderId": AGENT, "content": {"type": "typing", "active": True}},
+}
 
 
 def test_plugin_is_discovered() -> None:
@@ -127,8 +142,39 @@ async def test_owner_message_reaches_agent_and_is_acknowledged() -> None:
     assert inbound.chat_id == "pho_spc_1"
     assert inbound.content == "hi"
     assert inbound.metadata["message_id"] == "pho_msg_1"
-    assert fake.projects.read == ["pho_msg_1"]
-    assert fake.projects.typing == ["pho_spc_1"]
+    assert fake.projects.read == [
+        {"path": {"id": "pho_prj_test", "spaceId": "pho_spc_1"}, "headers": {"Idempotency-Key": "read:pho_msg_1"}},
+    ]
+    assert fake.projects.typing == [TYPING]
+
+
+async def test_sms_message_gets_a_message_read_receipt() -> None:
+    channel, bus, fake = make_channel()
+    await channel._handle_event(received("hi", platform="sms"))
+    await asyncio.wait_for(bus.consume_inbound(), 1)
+    assert fake.projects.read == [{
+        "path": {"id": "pho_prj_test"},
+        "headers": {"Idempotency-Key": "read:pho_msg_1"},
+        "body": {
+            "spaceId": "pho_spc_1", "senderId": AGENT,
+            "content": {"type": "message.read"}, "parentMessageId": "pho_msg_1",
+        },
+    }]
+    assert fake.projects.typing == [TYPING]
+
+
+@pytest.mark.parametrize("platform", ["imessage", "sms"])
+async def test_unsupported_read_receipt_and_typing_are_skipped(platform: str) -> None:
+    channel, bus, fake = make_channel()
+    fake.projects.fail_with = ApiError(
+        "unavailable", status=422, headers={}, body={"code": "OPERATION_UNAVAILABLE"}, raw_body="",
+        operation_id="markSpaceRead", request_id="req_2",
+    )
+    await channel._handle_event(received("hi", platform=platform))
+    inbound = await asyncio.wait_for(bus.consume_inbound(), 1)
+    assert inbound.content == "hi"
+    assert fake.projects.read == []
+    assert fake.projects.typing == []
 
 
 async def test_agent_and_self_messages_are_ignored() -> None:

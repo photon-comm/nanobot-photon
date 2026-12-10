@@ -11,7 +11,7 @@ It adds one thing to nanobot: a Photon channel (`photon_channel/`). The channel 
 - Everything nanobot keeps lives in `/home/nanobot/.nanobot`: config, sessions, memory, the agent workspace, and the Photon stream cursor. Mount a volume there.
 - The agent runs as the non-root `nanobot` user. Its Python environment belongs to root, so the agent cannot install packages or update itself.
 
-Each new message is marked read, the agent shows as typing, and the reply arrives as plain text. Photos and voice messages reach the agent as files. Reactions, edits and unsends are ignored. nanobot's progress and tool-call messages are off for this channel, so a text thread only gets answers.
+Each new message gets a read receipt where the platform supports one (on iMessage, the whole conversation is marked read), the agent shows as typing, and the reply arrives as plain text. Photos and voice messages reach the agent as files. Reactions, edits and unsends are ignored. nanobot's progress and tool-call messages are off for this channel, so a text thread only gets answers.
 
 ## Who can talk to the agent
 
