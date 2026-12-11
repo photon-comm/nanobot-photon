@@ -45,26 +45,38 @@ USER_AGENT = "nanobot-photon/0.1.0"
 MAX_SESSION_ID_CHARS = 256
 
 
+_GATEWAY_BASE_RE = re.compile(r"/v1/projects/[^/]+/ai/v1$")
+
+
+def _is_photon_gateway_provider(provider: Any) -> bool:
+    """Return True only when ``provider`` targets Photon AI Gateway (never OpenRouter)."""
+    spec_name = getattr(getattr(provider, "_spec", None), "name", None)
+    if spec_name == "openrouter":
+        return False
+    if spec_name not in (None, "custom"):
+        return False
+    base = (
+        getattr(provider, "_effective_base", None) or getattr(provider, "api_base", None) or ""
+    ).rstrip("/")
+    if not base:
+        return False
+    gateway_env = (os.environ.get("NANOBOT_API_BASE") or "").strip().rstrip("/")
+    if gateway_env and base == gateway_env:
+        return True
+    return bool(_GATEWAY_BASE_RE.search(base))
+
+
 def _install_provider_context_patch() -> None:
-    """Attach Photon conversation session_id and message/space headers per asyncio turn."""
+    """Attach Photon conversation ``session_id`` on gateway turns only."""
     if getattr(OpenAICompatProvider, "_photon_context_patched", False):
         return
 
-    orig_affinity = OpenAICompatProvider._opencode_affinity_headers
     orig_build_kwargs = OpenAICompatProvider._build_kwargs
-
-    def _photon_headers(self: Any, provider_context: Any) -> dict[str, str] | None:
-        headers = dict(orig_affinity(self, provider_context) or {})
-        ctx = current_request_context()
-        if ctx is not None and ctx.channel == "photon":
-            if ctx.message_id:
-                headers["Photon-Message-Id"] = ctx.message_id
-            if ctx.chat_id:
-                headers["Photon-Space-Id"] = ctx.chat_id
-        return headers or None
 
     def _photon_build_kwargs(self: Any, *args: Any, **kwargs_in: Any) -> dict[str, Any]:
         built = orig_build_kwargs(self, *args, **kwargs_in)
+        if not _is_photon_gateway_provider(self):
+            return built
         ctx = current_request_context()
         if ctx is not None and ctx.channel == "photon":
             raw_session = ctx.session_key or (f"photon:{ctx.chat_id}" if ctx.chat_id else "")
@@ -75,7 +87,6 @@ def _install_provider_context_patch() -> None:
                 built["extra_body"] = extra_body
         return built
 
-    OpenAICompatProvider._opencode_affinity_headers = _photon_headers  # type: ignore[method-assign]
     OpenAICompatProvider._build_kwargs = _photon_build_kwargs  # type: ignore[method-assign]
     OpenAICompatProvider._photon_context_patched = True  # type: ignore[attr-defined]
 

@@ -19,7 +19,11 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 ENTRYPOINT = REPO_ROOT / "docker" / "entrypoint.sh"
 
 
-def _run_entrypoint(tmp_path: Path, extra_env: dict[str, str]) -> dict[str, str]:
+def _run_entrypoint(
+    tmp_path: Path,
+    extra_env: dict[str, str],
+    config_text: str | None = None,
+) -> dict[str, str]:
     """Run entrypoint.sh up to `exec nanobot ...` by shadowing `nanobot` on PATH."""
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir(exist_ok=True)
@@ -39,7 +43,7 @@ def _run_entrypoint(tmp_path: Path, extra_env: dict[str, str]) -> dict[str, str]
     # Entrypoint copies from /opt/nanobot-photon/config.json if missing; seed config.json here
     # so the test runs without root /opt access, and validate the repo's docker/config.json.
     (home_dir / ".nanobot" / "config.json").write_text(
-        (REPO_ROOT / "docker" / "config.json").read_text(encoding="utf-8"),
+        config_text if config_text is not None else (REPO_ROOT / "docker" / "config.json").read_text(encoding="utf-8"),
         encoding="utf-8",
     )
 
@@ -140,7 +144,7 @@ def test_entrypoint_rejects_bad_openrouter_key(tmp_path: Path) -> None:
         _run_entrypoint(tmp_path, {"OPENROUTER_API_KEY": "invalid-key"})
 
 
-def test_provider_patch_adds_session_id_and_photon_headers() -> None:
+def test_provider_patch_adds_session_id_without_photon_headers() -> None:
     provider = OpenAICompatProvider(
         api_key="pho_sk_test",
         api_base="https://api.photon.codes/v1/projects/pho_prj_test/ai/v1",
@@ -167,8 +171,11 @@ def test_provider_patch_adds_session_id_and_photon_headers() -> None:
             extra_headers=headers,
         )
 
-    assert kwargs["extra_headers"]["Photon-Message-Id"] == "msg_456"
-    assert kwargs["extra_headers"]["Photon-Space-Id"] == "spc_123"
+    assert headers is None
+    assert "extra_headers" not in kwargs or (
+        "Photon-Message-Id" not in kwargs["extra_headers"]
+        and "Photon-Space-Id" not in kwargs["extra_headers"]
+    )
     assert kwargs["extra_body"]["session_id"] == "photon:spc_123"
 
     outside = provider._build_kwargs(
@@ -181,3 +188,65 @@ def test_provider_patch_adds_session_id_and_photon_headers() -> None:
         tool_choice=None,
     )
     assert "extra_body" not in outside
+
+
+def test_provider_patch_skips_openrouter_provider(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    resolved = _run_entrypoint(tmp_path, {"OPENROUTER_API_KEY": "sk-or-v1-test-key"})
+    for key in (
+        "NANOBOT_PROVIDER",
+        "NANOBOT_API_KEY",
+        "NANOBOT_API_BASE",
+        "NANOBOT_OPENROUTER_API_KEY",
+        "NANOBOT_MODEL",
+        "OPENROUTER_API_KEY",
+        "OPENROUTER_MODEL",
+    ):
+        if key in resolved:
+            monkeypatch.setenv(key, resolved[key])
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-v1-test-key")
+
+    cfg = resolve_config_env_vars(load_config(tmp_path / "home" / ".nanobot" / "config.json"))
+    provider = make_provider(cfg)
+    assert isinstance(provider, OpenAICompatProvider)
+
+    ctx = RequestContext(
+        channel="photon",
+        chat_id="spc_123",
+        message_id="msg_456",
+        session_key="photon:spc_123",
+    )
+    with request_context(ctx):
+        kwargs = provider._build_kwargs(
+            messages=[{"role": "user", "content": "hi"}],
+            tools=None,
+            model="anthropic/claude-sonnet-5.5",
+            max_tokens=100,
+            temperature=0.7,
+            reasoning_effort=None,
+            tool_choice=None,
+        )
+
+    assert "extra_body" not in kwargs or "session_id" not in kwargs["extra_body"]
+
+
+def test_upgrade_from_legacy_volume_config_with_openrouter_key_and_no_model(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    legacy_config = subprocess.check_output(
+        ["git", "-C", str(REPO_ROOT), "show", "origin/main:docker/config.json"],
+        text=True,
+    )
+    resolved = _run_entrypoint(
+        tmp_path,
+        {"OPENROUTER_API_KEY": "sk-or-v1-legacy-key"},
+        config_text=legacy_config,
+    )
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-v1-legacy-key")
+    monkeypatch.setenv("OPENROUTER_MODEL", resolved["OPENROUTER_MODEL"])
+
+    cfg = resolve_config_env_vars(load_config(tmp_path / "home" / ".nanobot" / "config.json"))
+    assert cfg.agents.defaults.provider == "openrouter"
+    assert cfg.agents.defaults.model == "anthropic/claude-sonnet-5.5"
+    assert cfg.providers.openrouter.api_key == "sk-or-v1-legacy-key"

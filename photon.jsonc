@@ -4,7 +4,7 @@
   "compatibilityDate": "2026-10-13",
 
   "name": "nanobot",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "title": "nanobot",
   "description": "nanobot, the lightweight open-source personal AI agent from HKUDS, on iMessage and SMS through Photon. Runs on Railway, no Mac needed.",
   "icon": "./icon.svg",

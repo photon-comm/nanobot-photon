@@ -43,6 +43,7 @@ if [ -n "${OPENROUTER_API_KEY:-}" ]; then
     esac
     export NANOBOT_PROVIDER="openrouter"
     export NANOBOT_OPENROUTER_API_KEY="$OPENROUTER_API_KEY"
+    export OPENROUTER_MODEL="${OPENROUTER_MODEL:-anthropic/claude-sonnet-5.5}"
     export NANOBOT_API_KEY="$PHOTON_API_KEY"
     export NANOBOT_API_BASE="$gateway_base"
     if [ -n "${OPENROUTER_MODEL:-}" ]; then
