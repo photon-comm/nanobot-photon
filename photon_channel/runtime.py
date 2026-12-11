@@ -28,6 +28,7 @@ from photon_api.rpc_generated import (
 )
 from pydantic import Field
 
+from nanobot.agent.tools.context import current_request_context
 from nanobot.bus.delivery import ChannelNotReadyError, DeliveryRejectedError
 from nanobot.bus.events import OutboundMessage
 from nanobot.bus.queue import MessageBus
@@ -35,11 +36,51 @@ from nanobot.channels.base import BaseChannel
 from nanobot.config.paths import get_media_dir, get_runtime_subdir
 from nanobot.config_base import Base
 from nanobot.events import ContextCompactionEvent
+from nanobot.providers.openai_compat_provider import OpenAICompatProvider
 from nanobot.utils.helpers import safe_filename, split_message
 
 API_VERSION = "2026-07-01"
 DEFAULT_API_URL = "https://api.photon.codes"
 USER_AGENT = "nanobot-photon/0.1.0"
+MAX_SESSION_ID_CHARS = 256
+
+
+def _install_provider_context_patch() -> None:
+    """Attach Photon conversation session_id and message/space headers per asyncio turn."""
+    if getattr(OpenAICompatProvider, "_photon_context_patched", False):
+        return
+
+    orig_affinity = OpenAICompatProvider._opencode_affinity_headers
+    orig_build_kwargs = OpenAICompatProvider._build_kwargs
+
+    def _photon_headers(self: Any, provider_context: Any) -> dict[str, str] | None:
+        headers = dict(orig_affinity(self, provider_context) or {})
+        ctx = current_request_context()
+        if ctx is not None and ctx.channel == "photon":
+            if ctx.message_id:
+                headers["Photon-Message-Id"] = ctx.message_id
+            if ctx.chat_id:
+                headers["Photon-Space-Id"] = ctx.chat_id
+        return headers or None
+
+    def _photon_build_kwargs(self: Any, *args: Any, **kwargs_in: Any) -> dict[str, Any]:
+        built = orig_build_kwargs(self, *args, **kwargs_in)
+        ctx = current_request_context()
+        if ctx is not None and ctx.channel == "photon":
+            raw_session = ctx.session_key or (f"photon:{ctx.chat_id}" if ctx.chat_id else "")
+            session_id = raw_session[:MAX_SESSION_ID_CHARS]
+            if session_id:
+                extra_body = dict(built.get("extra_body") or {})
+                extra_body.setdefault("session_id", session_id)
+                built["extra_body"] = extra_body
+        return built
+
+    OpenAICompatProvider._opencode_affinity_headers = _photon_headers  # type: ignore[method-assign]
+    OpenAICompatProvider._build_kwargs = _photon_build_kwargs  # type: ignore[method-assign]
+    OpenAICompatProvider._photon_context_patched = True  # type: ignore[attr-defined]
+
+
+_install_provider_context_patch()
 
 QUEUE_LIMIT = 128
 SUBSCRIBE_TIMEOUT_S = 10.0

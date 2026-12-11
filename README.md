@@ -7,7 +7,7 @@ It adds one thing to nanobot: a Photon channel (`photon_channel/`). The channel 
 ## How it works
 
 - The `Dockerfile` installs `nanobot-ai`, `photonhq-api` and `python-socketio` from `requirements.txt`, where every package is pinned with hashes. It then copies `photon_channel/` into nanobot's `nanobot/channels/photon/`, which is the only place nanobot looks for channels.
-- `docker/entrypoint.sh` creates `~/.nanobot/config.json` from `docker/config.json` on first start. That config turns on the Photon channel and OpenRouter, and turns off nanobot's WebUI, so nothing listens on a public port. After that the file is yours: later deploys leave it alone. It refers to keys as `${VAR}`, so new keys need no edit.
+- `docker/entrypoint.sh` creates `~/.nanobot/config.json` from `docker/config.json` on first start. That config turns on the Photon channel and routes model calls through **Photon AI Gateway** (`custom` provider pointed at `${PHOTON_API_URL}/v1/projects/${PHOTON_PROJECT_ID}/ai/v1` using `PHOTON_API_KEY`), or OpenRouter when `OPENROUTER_API_KEY` is set, and turns off nanobot's WebUI so nothing listens on a public port. After that the file is yours: later deploys leave it alone. It refers to keys as `${VAR}`, so new keys need no edit.
 - Everything nanobot keeps lives in `/home/nanobot/.nanobot`: config, sessions, memory, the agent workspace, and the Photon stream cursor. Mount a volume there.
 - The agent runs as the non-root `nanobot` user. Its Python environment belongs to root, so the agent cannot install packages or update itself.
 
@@ -34,9 +34,10 @@ On Railway, open that shell with `railway ssh`. An allowed sender can also appro
 | Variable | Required | What it is |
 | --- | --- | --- |
 | `PHOTON_PROJECT_ID` | Yes | Your Photon project ID (`pho_prj_…`). |
-| `PHOTON_API_KEY` | Yes | A project API key (`pho_sk_…`) with `project:read` and `project:write`. |
-| `OPENROUTER_API_KEY` | Yes | Your [OpenRouter API key](https://openrouter.ai/settings/keys). OpenRouter charges for the tokens the agent uses. |
-| `OPENROUTER_MODEL` | No | OpenRouter model ID. Defaults to `anthropic/claude-sonnet-5.5`. The model must support tool calling. |
+| `PHOTON_API_KEY` | Yes | A project API key (`pho_sk_…`) with `project:read`, `project:write`, `insights:write`, and `models:use`. |
+| `MODEL` | No | Model ID for Photon AI Gateway. Defaults to `photon/interaction`. |
+| `OPENROUTER_API_KEY` | No | Optional. Your [OpenRouter API key](https://openrouter.ai/settings/keys). When set, routes model calls through OpenRouter instead of Photon AI Gateway. |
+| `OPENROUTER_MODEL` | No | Optional OpenRouter model override when `OPENROUTER_API_KEY` is set. |
 | `ALLOWED_SENDERS` | No | Phone numbers or emails that may talk to the agent, comma-separated. |
 | `PHOTON_ALLOWED_USERS` | No | Set by Photon to the paired owner on a shared line. Same format as `ALLOWED_SENDERS`. |
 | `PHOTON_API_URL` | No | Photon API origin, without `/v1`. Defaults to `https://api.photon.codes`. |
@@ -47,7 +48,7 @@ Other nanobot settings go in `~/.nanobot/config.json`; see the [nanobot configur
 
 ## Run it yourself
 
-You need Docker, a Photon project with a line or number, a project API key, and an OpenRouter key.
+You need Docker, a Photon project with a line or number, and a project API key (no OpenRouter key required).
 
 1. In this template's directory, copy `.env.example` to `.env` and fill it in. `.env` is git-ignored.
 
@@ -89,7 +90,7 @@ Then set the variables above on the service's **Variables** tab. Values typed on
 ## Where data goes
 
 - Messages and attachments come from Photon, and replies go back through the Photon API.
-- The conversation, including attachments, goes to OpenRouter and the model you pick.
+- By default, model calls go through **Photon AI Gateway** (`photon/interaction` or the model you pick). If you set `OPENROUTER_API_KEY`, the conversation goes directly to OpenRouter instead.
 - nanobot's own tools can reach the web when the agent uses them, for example web search.
 - The template sends nothing else anywhere. nanobot does not check for or install updates here.
 

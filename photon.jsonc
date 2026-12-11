@@ -35,20 +35,29 @@
   },
 
   "vars": {
+    "MODEL": {
+      "type": "enum",
+      "title": "Model",
+      "description": "Photon's pick for chatting on iMessage, WhatsApp and Slack. Usage is billed to this project.",
+      "default": "photon/interaction",
+      "options": [
+        { "value": "photon/interaction", "label": "Photon Interaction (recommended)" },
+        { "value": "anthropic/claude-sonnet-5.5", "label": "Claude Sonnet 5.5" },
+        { "value": "openai/gpt-6.1-terra", "label": "GPT-6.1 Terra" },
+        { "value": "google/gemini-3.8-flash", "label": "Gemini 3.8 Flash" },
+        { "value": "anthropic/claude-haiku-5.5", "label": "Claude Haiku 5.5" },
+        { "value": "deepseek/deepseek-v4.1-flash-1017", "label": "DeepSeek V4.1 Flash 1017" },
+      ],
+    },
     "OPENROUTER_API_KEY": {
       "type": "secret",
       "title": "OpenRouter API key",
-      "description": "Pays for the model nanobot runs on. OpenRouter bills you for what the agent uses.",
+      "description": "Optional. Routes model calls through OpenRouter instead of Photon AI Gateway. Photon Interaction is not available on OpenRouter.",
+      "required": false,
+      "advanced": true,
       "link": "https://openrouter.ai/settings/keys",
       "placeholder": "sk-or-v1-…",
       "pattern": "^sk-or-",
-    },
-    "OPENROUTER_MODEL": {
-      "title": "Model",
-      "description": "An OpenRouter model ID that supports tool calling.",
-      "default": "anthropic/claude-sonnet-5.5",
-      "link": "https://openrouter.ai/models",
-      "advanced": true,
     },
     "ALLOWED_SENDERS": {
       "title": "Allowed senders",

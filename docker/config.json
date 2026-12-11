@@ -1,13 +1,17 @@
 {
   "agents": {
     "defaults": {
-      "model": "${OPENROUTER_MODEL}",
-      "provider": "openrouter"
+      "model": "${NANOBOT_MODEL}",
+      "provider": "${NANOBOT_PROVIDER}"
     }
   },
   "providers": {
+    "custom": {
+      "apiKey": "${NANOBOT_API_KEY}",
+      "apiBase": "${NANOBOT_API_BASE}"
+    },
     "openrouter": {
-      "apiKey": "${OPENROUTER_API_KEY}"
+      "apiKey": "${NANOBOT_OPENROUTER_API_KEY}"
     }
   },
   "gateway": {
