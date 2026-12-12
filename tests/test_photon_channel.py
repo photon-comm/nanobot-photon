@@ -31,24 +31,31 @@ class FakeProjects:
         self.sent: list[dict[str, Any]] = []
         self.read: list[dict[str, Any]] = []
         self.typing: list[dict[str, Any]] = []
+        self.events: list[str] = []
         self.fail_with: Exception | None = None
 
     async def send_message(self, input: Any) -> None:
+        await asyncio.sleep(0)
         if self.fail_with:
             raise self.fail_with
         dumped = input.model_dump(mode="json", by_alias=True, exclude_unset=True)
         content_type = dumped["body"]["content"]["type"]
         if content_type == "message.read":
             self.read.append(dumped)
+            self.events.append("read")
         elif content_type == "typing":
             self.typing.append(dumped)
+            self.events.append("typing")
         else:
             self.sent.append(dumped)
+            self.events.append(content_type)
 
     async def mark_space_read(self, input: Any) -> None:
+        await asyncio.sleep(0)
         if self.fail_with:
             raise self.fail_with
         self.read.append(input.model_dump(mode="json", by_alias=True, exclude_unset=True))
+        self.events.append("read")
 
 
 class FakePhoton:
@@ -148,6 +155,28 @@ async def test_owner_message_reaches_agent_and_is_acknowledged() -> None:
     assert fake.projects.typing == [TYPING]
 
 
+async def test_typing_is_sent_before_agent_can_reply() -> None:
+    channel, bus, fake = make_channel()
+
+    async def instant_reply() -> None:
+        inbound = await bus.consume_inbound()
+        await channel.send(
+            OutboundMessage(
+                channel="photon", chat_id=inbound.chat_id, content="provider quota exceeded",
+                metadata=inbound.metadata,
+            )
+        )
+
+    consumer = asyncio.create_task(instant_reply())
+    try:
+        await channel._handle_event(received("hi"))
+        await asyncio.wait_for(consumer, 1)
+    finally:
+        if not consumer.done():
+            consumer.cancel()
+    assert fake.projects.events == ["read", "typing", "text"]
+
+
 async def test_sms_message_gets_a_message_read_receipt() -> None:
     channel, bus, fake = make_channel()
     await channel._handle_event(received("hi", platform="sms"))
@@ -189,6 +218,7 @@ async def test_stranger_gets_pairing_code_and_no_receipt() -> None:
     await channel._handle_event(received("let me in", sender=STRANGER, message_id="pho_msg_2"))
     assert bus.inbound_size == 0
     assert fake.projects.read == []
+    assert fake.projects.typing == []
     assert len(fake.projects.sent) == 1
     assert fake.projects.sent[0]["body"]["senderId"] == AGENT
 

@@ -456,12 +456,13 @@ class PhotonChannel(BaseChannel):
         else:
             content = "\n".join(texts)
 
-        admitted = await self._handle_message(
+        # Acknowledge before handing the message to nanobot so an immediate reply
+        # (e.g. a fast provider failure) cannot overtake the typing indicator.
+        await self._acknowledge(message_id, space_id, agent_id, platform)
+        await self._handle_message(
             sender_id=sender, chat_id=space_id, content=content, media=media,
             metadata=metadata, is_dm=is_dm,
         )
-        if admitted:
-            await self._acknowledge(message_id, space_id, agent_id, platform)
 
     async def _download(self, attachment_id: str) -> str | None:
         photon = self._client()
