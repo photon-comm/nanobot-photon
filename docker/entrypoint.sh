@@ -64,8 +64,14 @@ fi
 # config.json is created once and then belongs to the user. It refers to the
 # keys as ${VAR}, so a redeploy with new keys needs no edit.
 config="$data_dir/config.json"
+# A config.json from before Photon AI Gateway names OpenRouter outright and
+# can't start without its key, so set it aside and start from the new one.
+if [ -z "${OPENROUTER_API_KEY:-}" ] && [ -f "$config" ] && grep -q '"provider": *"openrouter"' "$config"; then
+    mv "$config" "$config.openrouter.bak"
+    echo "nanobot-photon: no OPENROUTER_API_KEY, moved the OpenRouter config to $config.openrouter.bak"
+fi
 if [ ! -f "$config" ]; then
-    cp /opt/nanobot-photon/config.json "$config"
+    cp "$(dirname "$0")/config.json" "$config"
     echo "nanobot-photon: created $config"
 fi
 

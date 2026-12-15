@@ -260,3 +260,22 @@ def test_upgrade_from_legacy_volume_config_with_openrouter_key_and_no_model(
     assert cfg.agents.defaults.provider == "openrouter"
     assert cfg.agents.defaults.model == "anthropic/claude-sonnet-5.5"
     assert cfg.providers.openrouter.api_key == "sk-or-v1-legacy-key"
+
+
+def test_upgrade_from_legacy_volume_config_without_openrouter_key(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    legacy_config = subprocess.check_output(
+        ["git", "-C", str(REPO_ROOT), "show", "origin/main:docker/config.json"],
+        text=True,
+    )
+    resolved = _run_entrypoint(tmp_path, {}, config_text=legacy_config)
+    for key in ("NANOBOT_PROVIDER", "NANOBOT_API_KEY", "NANOBOT_API_BASE", "NANOBOT_OPENROUTER_API_KEY", "NANOBOT_MODEL"):
+        monkeypatch.setenv(key, resolved[key])
+
+    data_dir = tmp_path / "home" / ".nanobot"
+    assert (data_dir / "config.json.openrouter.bak").read_text(encoding="utf-8") == legacy_config
+    cfg = resolve_config_env_vars(load_config(data_dir / "config.json"))
+    assert cfg.agents.defaults.provider == "custom"
+    assert cfg.agents.defaults.model == "photon/interaction"
+    assert cfg.providers.custom.api_base == "https://api.photon.codes/v1/projects/pho_prj_test/ai/v1"
