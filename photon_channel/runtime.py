@@ -28,6 +28,7 @@ from photon_api.rpc_generated import (
 )
 from pydantic import Field
 
+from nanobot.agent.tools.context import current_request_context
 from nanobot.bus.delivery import ChannelNotReadyError, DeliveryRejectedError
 from nanobot.bus.events import OutboundMessage
 from nanobot.bus.queue import MessageBus
@@ -35,11 +36,62 @@ from nanobot.channels.base import BaseChannel
 from nanobot.config.paths import get_media_dir, get_runtime_subdir
 from nanobot.config_base import Base
 from nanobot.events import ContextCompactionEvent
+from nanobot.providers.openai_compat_provider import OpenAICompatProvider
 from nanobot.utils.helpers import safe_filename, split_message
 
 API_VERSION = "2026-07-01"
 DEFAULT_API_URL = "https://api.photon.codes"
 USER_AGENT = "nanobot-photon/0.1.0"
+MAX_SESSION_ID_CHARS = 256
+
+
+_GATEWAY_BASE_RE = re.compile(r"/v1/projects/[^/]+/ai/v1$")
+
+
+def _is_photon_gateway_provider(provider: Any) -> bool:
+    """Return True only when ``provider`` targets Photon AI Gateway (never OpenRouter)."""
+    spec_name = getattr(getattr(provider, "_spec", None), "name", None)
+    if spec_name == "openrouter":
+        return False
+    if spec_name not in (None, "custom"):
+        return False
+    base = (
+        getattr(provider, "_effective_base", None) or getattr(provider, "api_base", None) or ""
+    ).rstrip("/")
+    if not base:
+        return False
+    gateway_env = (os.environ.get("NANOBOT_API_BASE") or "").strip().rstrip("/")
+    if gateway_env and base == gateway_env:
+        return True
+    return bool(_GATEWAY_BASE_RE.search(base))
+
+
+def _install_provider_context_patch() -> None:
+    """Attach Photon conversation ``session_id`` on gateway turns only."""
+    if getattr(OpenAICompatProvider, "_photon_context_patched", False):
+        return
+
+    orig_build_kwargs = OpenAICompatProvider._build_kwargs
+
+    def _photon_build_kwargs(self: Any, *args: Any, **kwargs_in: Any) -> dict[str, Any]:
+        built = orig_build_kwargs(self, *args, **kwargs_in)
+        if not _is_photon_gateway_provider(self):
+            return built
+        ctx = current_request_context()
+        if ctx is not None and ctx.channel == "photon":
+            raw_session = ctx.session_key or (f"photon:{ctx.chat_id}" if ctx.chat_id else "")
+            session_id = raw_session[:MAX_SESSION_ID_CHARS]
+            if session_id:
+                extra_body = dict(built.get("extra_body") or {})
+                extra_body.setdefault("session_id", session_id)
+                built["extra_body"] = extra_body
+        return built
+
+    OpenAICompatProvider._build_kwargs = _photon_build_kwargs  # type: ignore[method-assign]
+    OpenAICompatProvider._photon_context_patched = True  # type: ignore[attr-defined]
+
+
+_install_provider_context_patch()
 
 QUEUE_LIMIT = 128
 SUBSCRIBE_TIMEOUT_S = 10.0
