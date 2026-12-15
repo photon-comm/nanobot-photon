@@ -190,6 +190,16 @@ def test_provider_patch_adds_session_id_without_photon_headers() -> None:
     assert "extra_body" not in outside
 
 
+def test_entrypoint_with_openrouter_key_uses_picked_model(tmp_path: Path) -> None:
+    resolved = _run_entrypoint(
+        tmp_path,
+        {"MODEL": "openai/gpt-6.1-terra", "OPENROUTER_API_KEY": "sk-or-v1-test-key"},
+    )
+    assert resolved["NANOBOT_PROVIDER"] == "openrouter"
+    assert resolved["NANOBOT_MODEL"] == "openai/gpt-6.1-terra"
+    assert resolved["OPENROUTER_MODEL"] == "openai/gpt-6.1-terra"
+
+
 def test_provider_patch_skips_openrouter_provider(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
