@@ -4,7 +4,7 @@
   "compatibilityDate": "2026-10-13",
 
   "name": "nanobot",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "title": "nanobot",
   "description": "nanobot, the lightweight open-source personal AI agent, on iMessage and SMS through Photon. Runs on Railway, no Mac needed.",
   "icon": "./icon.svg",
@@ -62,7 +62,7 @@
     "railway": {
       "build": { "type": "dockerfile", "path": "Dockerfile" },
       // config.json, sessions, memory, the workspace and the Photon stream cursor live here.
-      "volumes": [{ "mountPath": "/home/nanobot/.nanobot", "sizeMB": 1024 }],
+      "volumes": [{ "mountPath": "/home/nanobot/.nanobot" }],
       // Two gateways on one Photon project would both answer every message.
       "replicas": 1,
       "restartPolicy": "on-failure",
