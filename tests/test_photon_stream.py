@@ -11,7 +11,7 @@ from aiohttp import web
 
 from nanobot.bus.queue import MessageBus
 from nanobot.channels.photon.runtime import PhotonChannel
-from tests.test_photon_channel import FakePhoton, received
+from tests.test_photon_channel import STARTER, FakePhoton, received
 
 PROJECT = "pho_prj_test"
 
@@ -51,7 +51,7 @@ class FakePhotonStream:
 
 async def run_channel(port: int) -> tuple[PhotonChannel, MessageBus, asyncio.Task[None]]:
     bus = MessageBus()
-    channel = PhotonChannel({"enabled": True, "apiUrl": f"http://127.0.0.1:{port}"}, bus)
+    channel = PhotonChannel({**STARTER, "apiUrl": f"http://127.0.0.1:{port}"}, bus)
     task = asyncio.create_task(channel.start())
     for _ in range(100):
         if channel._photon is not None:

@@ -4,6 +4,7 @@ this package linked at nanobot/channels/photon (see README, "Develop")."""
 from __future__ import annotations
 
 import asyncio
+import json
 from typing import Any
 
 import pytest
@@ -21,6 +22,7 @@ from nanobot.channels.photon.runtime import (
 )
 from nanobot.channels.registry import discover_plugins
 
+STARTER = json.loads((Path(__file__).parents[1] / "docker/config.json").read_text())["channels"]["photon"]
 OWNER = "+15551234567"
 STRANGER = "+15557654321"
 AGENT = "pho_usr_agent"
@@ -65,7 +67,7 @@ class FakePhoton:
 
 def make_channel(**config: Any) -> tuple[PhotonChannel, MessageBus, FakePhoton]:
     bus = MessageBus()
-    channel = PhotonChannel({"enabled": True, **config}, bus)
+    channel = PhotonChannel({**STARTER, **config}, bus)
     fake = FakePhoton()
     channel._photon = fake  # type: ignore[assignment]
     from nanobot.channels.photon.runtime import _SpaceStore
@@ -82,6 +84,7 @@ def received(
 ) -> dict[str, Any]:
     return {
         "id": "evt_1",
+        "apiVersion": STARTER["apiVersion"],
         "type": "message.received",
         "data": {
             "object": {
