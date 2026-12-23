@@ -42,4 +42,5 @@ if [ ! -f "$config" ]; then
     echo "nanobot-photon: created $config"
 fi
 
+python -m nanobot.channels.photon.api_version "$config"
 exec nanobot gateway --config "$config" "$@"

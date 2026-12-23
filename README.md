@@ -39,9 +39,10 @@ On Railway, open that shell with `railway ssh`. An allowed sender can also appro
 | `OPENROUTER_MODEL` | No | OpenRouter model ID. Defaults to `anthropic/claude-sonnet-5.5`. The model must support tool calling. |
 | `ALLOWED_SENDERS` | No | Phone numbers or emails that may talk to the agent, comma-separated. |
 | `PHOTON_ALLOWED_USERS` | No | Set by Photon to the paired owner on a shared line. Same format as `ALLOWED_SENDERS`. |
+| `PHOTON_API_VERSION` | No | Overrides the optional `channels.photon.apiVersion` in `config.json`. Defaults to the installed SDK date when neither is set. New installs use `2026-07-01` from `docker/config.json`. An explicit date must match the installed SDK. HTTP, stream subscriptions and incoming events use the same date. |
 | `PHOTON_API_URL` | No | Photon API origin, without `/v1`. Defaults to `https://api.photon.codes`. |
 
-The container stops at start with the names of anything missing, and never prints a value.
+If a required variable is missing, the container stops and lists the missing names without printing any credentials.
 
 Other nanobot settings go in `~/.nanobot/config.json`; see the [nanobot configuration guide](https://github.com/HKUDS/nanobot/blob/main/docs/configuration.md). Keep one replica: two gateways on the same Photon project would both answer every message.
 

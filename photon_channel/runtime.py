@@ -32,12 +32,12 @@ from nanobot.bus.delivery import ChannelNotReadyError, DeliveryRejectedError
 from nanobot.bus.events import OutboundMessage
 from nanobot.bus.queue import MessageBus
 from nanobot.channels.base import BaseChannel
+from nanobot.channels.photon.api_version import configured_api_version
 from nanobot.config.paths import get_media_dir, get_runtime_subdir
 from nanobot.config_base import Base
 from nanobot.events import ContextCompactionEvent
 from nanobot.utils.helpers import safe_filename, split_message
 
-API_VERSION = "2026-07-01"
 DEFAULT_API_URL = "https://api.photon.codes"
 USER_AGENT = "nanobot-photon/0.1.0"
 
@@ -62,6 +62,7 @@ class PhotonConfig(Base):
     project_id: str = ""
     api_key: str = ""
     api_url: str = ""
+    api_version: str = ""
     allow_from: list[str] = Field(default_factory=list)
     # Empty means every platform the project delivers.
     platforms: list[str] = Field(default_factory=list)
@@ -164,6 +165,7 @@ class PhotonChannel(BaseChannel):
         self.config: PhotonConfig = config
         self._project_id = config.project_id or os.environ.get("PHOTON_PROJECT_ID", "")
         self._api_key = config.api_key or os.environ.get("PHOTON_API_KEY", "")
+        self._api_version = configured_api_version(config.api_version)
         self._api_url = (
             config.api_url or os.environ.get("PHOTON_API_URL") or DEFAULT_API_URL
         ).rstrip("/")
@@ -222,7 +224,7 @@ class PhotonChannel(BaseChannel):
 
         self._photon = AsyncPhoton(
             base_url=self._api_url,
-            headers={"Authorization": f"Bearer {self._api_key}", "Photon-Version": API_VERSION},
+            headers={"Authorization": f"Bearer {self._api_key}", "Photon-Version": self._api_version},
             user_agent=USER_AGENT,
         )
         self._sio = self._new_socket()
@@ -268,7 +270,7 @@ class PhotonChannel(BaseChannel):
             def on_subscribe(result: dict[str, Any]) -> None:
                 if not result.get("ok"):
                     failure.append(str((result.get("error") or {}).get("code") or "unknown"))
-                elif result.get("apiVersion") not in (None, API_VERSION):
+                elif result.get("apiVersion") != self._api_version:
                     failure.append(f"apiVersion {result.get('apiVersion')}")
                 else:
                     start_seq = int(result.get("startSeq") or 0)
@@ -279,7 +281,7 @@ class PhotonChannel(BaseChannel):
                 acknowledged.set()
 
             await sio.emit(
-                "subscribe", {"startSeq": self._cursor, "apiVersion": API_VERSION},
+                "subscribe", {"startSeq": self._cursor, "apiVersion": self._api_version},
                 callback=on_subscribe,
             )
             try:
@@ -306,6 +308,10 @@ class PhotonChannel(BaseChannel):
             seq = int(metadata.get("seq") or 0)
             if seq <= self._last_queued:
                 return  # replayed after a reconnect
+            if event.get("apiVersion") != self._api_version:
+                self.logger.error("Photon event date differs from the configured API version")
+                self._schedule_restart()
+                return
             try:
                 self._queue.put_nowait((event, seq))
                 self._last_queued = seq
