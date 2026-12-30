@@ -6,7 +6,7 @@
   "name": "nanobot",
   "version": "0.1.4",
   "title": "nanobot",
-  "description": "nanobot, the lightweight open-source personal AI agent, on iMessage and SMS through Photon. Runs on Railway, no Mac needed.",
+  "description": "nanobot, the lightweight open-source personal AI agent, on iMessage through Photon. Runs on Railway, no Mac needed.",
   "icon": "./icon.svg",
   "categories": ["assistant", "personal-agent"],
   "author": { "name": "Photon", "url": "https://photon.codes" },
@@ -52,7 +52,7 @@
     },
     "ALLOWED_SENDERS": {
       "title": "Allowed senders",
-      "description": "Phone numbers (E.164) or emails that may talk to the agent, comma-separated. Needed for SMS and dedicated lines, where Photon pairs no owner. Anyone else gets a pairing code.",
+      "description": "Phone numbers (E.164) or emails that may talk to the agent, comma-separated. Needed for dedicated lines, where Photon pairs no owner. Anyone else gets a pairing code.",
       "placeholder": "+14155550123",
       "required": false,
     },
